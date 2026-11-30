@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PhishGuard — AI Email Phishing Detector</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      background: #f1f5f9;
+      min-height: 100vh;
+      color: #1e293b;
+    }
+
+    header {
+      background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 60%, #3b82f6 100%);
+      color: white;
+      padding: 2.5rem 1rem 2rem;
+      text-align: center;
+    }
+    header .shield { font-size: 2.8rem; display: block; margin-bottom: 0.5rem; }
+    header h1 { font-size: 2rem; font-weight: 800; letter-spacing: -0.5px; }
+    header p { opacity: 0.8; margin-top: 0.4rem; font-size: 0.95rem; }
+
+    main {
+      max-width: 760px;
+      margin: 2rem auto;
+      padding: 0 1rem 3rem;
+    }
+
+    .card {
+      background: white;
+      border-radius: 14px;
+      padding: 1.75rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.07), 0 8px 24px rgba(0,0,0,0.05);
+      margin-bottom: 1.25rem;
+    }
+
+    label {
+      display: block;
+      font-weight: 600;
+      font-size: 0.9rem;
+      color: #374151;
+      margin-bottom: 0.6rem;
+    }
+
+    textarea {
+      width: 100%;
+      height: 210px;
+      padding: 0.85rem 1rem;
+      border: 1.5px solid #e2e8f0;
+      border-radius: 10px;
+      font-size: 0.875rem;
+      font-family: inherit;
+      resize: vertical;
+      color: #374151;
+      line-height: 1.65;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    textarea:focus {
+      outline: none;
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 3px rgba(59,130,246,0.12);
+    }
+    textarea::placeholder { color: #94a3b8; }
+
+    .btn-row {
+      display: flex;
+      gap: 0.6rem;
+      margin-top: 1rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    button {
+      padding: 0.6rem 1.1rem;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 600;
+      font-family: inherit;
+      transition: all 0.15s;
+    }
+
+    .btn-analyze {
+      background: #2563eb;
+      color: white;
+      flex: 1;
+      padding: 0.7rem 1.5rem;
+      font-size: 0.9rem;
+    }
+    .btn-analyze:hover:not(:disabled) { background: #1d4ed8; transform: translateY(-1px); }
+    .btn-analyze:disabled { background: #94a3b8; cursor: not-allowed; transform: none; }
+
+    .btn-ghost {
+      background: #f8fafc;
+      color: #475569;
+      border: 1.5px solid #e2e8f0;
+    }
+    .btn-ghost:hover { background: #f1f5f9; }
+
+    .btn-ghost-green {
+      background: #f0fdf4;
+      color: #166534;
+      border: 1.5px solid #bbf7d0;
+    }
+    .btn-ghost-green:hover { background: #dcfce7; }
+
+    /* Loading */
+    #loading {
+      display: none;
+      text-align: center;
+      padding: 2.5rem 1rem;
+      color: #64748b;
+    }
+    .spinner {
+      width: 40px; height: 40px;
+      border: 3px solid #e2e8f0;
+      border-top-color: #2563eb;
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+      margin: 0 auto 1rem;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Results */
+    #results { display: none; }
+
+    .verdict-banner {
+      border-radius: 12px;
+      padding: 1.25rem 1.5rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+    }
+    .verdict-banner.phishing { background: #fef2f2; border: 1.5px solid #fecaca; }
+    .verdict-banner.safe     { background: #f0fdf4; border: 1.5px solid #bbf7d0; }
+
+    .verdict-icon { font-size: 2.2rem; flex-shrink: 0; }
+    .verdict-title { font-size: 1.25rem; font-weight: 800; }
+    .verdict-title.phishing { color: #dc2626; }
+    .verdict-title.safe     { color: #16a34a; }
+    .verdict-sub { font-size: 0.82rem; color: #64748b; margin-top: 0.2rem; }
+
+    .section-title {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #94a3b8;
+      margin-bottom: 0.85rem;
+    }
+
+    .scores-block { margin-bottom: 1.5rem; }
+
+    .score-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 0.65rem;
+    }
+    .score-label {
+      width: 115px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: #374151;
+      flex-shrink: 0;
+    }
+    .score-bar-wrap {
+      flex: 1;
+      background: #f1f5f9;
+      border-radius: 999px;
+      height: 8px;
+      overflow: hidden;
+    }
+    .score-bar {
+      height: 100%;
+      border-radius: 999px;
+      width: 0;
+      transition: width 0.9s cubic-bezier(0.4,0,0.2,1);
+    }
+    .score-pct {
+      width: 36px;
+      text-align: right;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #374151;
+    }
+
+    .bar-danger  { background: linear-gradient(90deg, #ef4444, #dc2626); }
+    .bar-safe    { background: linear-gradient(90deg, #22c55e, #16a34a); }
+    .bar-ml      { background: linear-gradient(90deg, #8b5cf6, #7c3aed); }
+    .bar-gemini  { background: linear-gradient(90deg, #3b82f6, #2563eb); }
+    .bar-feature { background: linear-gradient(90deg, #06b6d4, #0891b2); }
+
+    .reason-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-left: 3px solid #3b82f6;
+      border-radius: 0 8px 8px 0;
+      padding: 0.85rem 1rem;
+      font-size: 0.875rem;
+      line-height: 1.65;
+      color: #374151;
+      margin-bottom: 1.5rem;
+    }
+
+    .signals-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    .signal-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.3rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.775rem;
+      font-weight: 600;
+    }
+    .tag-detected { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
+    .tag-clean    { background: #f0fdf4; color: #16a34a; border: 1px solid #bbf7d0; }
+
+    footer {
+      text-align: center;
+      padding: 2rem 1rem 1rem;
+      color: #94a3b8;
+      font-size: 0.78rem;
+    }
+
+    @media (max-width: 480px) {
+      header h1 { font-size: 1.5rem; }
+      .score-label { width: 90px; font-size: 0.76rem; }
+      .btn-row { flex-direction: column; }
+      .btn-analyze { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <span class="shield">🛡️</span>
+  <h1>PhishGuard</h1>
+  <p>Hybrid Supervised ML (Random Forest + SVM · Soft Voting · TF-IDF) · Email Phishing Detection</p>
+</header>
+
+<main>
+  <div class="card">
+    <label for="emailInput">Paste the email content you want to analyze:</label>
+    <textarea
+      id="emailInput"
+      placeholder="Paste the full email here — including subject, sender info, and body text..."></textarea>
+
+    <div class="btn-row">
+      <button class="btn-ghost" onclick="loadSample('phishing')">⚠ Phishing Sample</button>
+      <button class="btn-ghost-green" onclick="loadSample('safe')">✓ Safe Sample</button>
+      <button class="btn-analyze" id="analyzeBtn" onclick="analyze()">Analyze Email →</button>
+    </div>
+  </div>
+
+  <div id="loading" class="card">
+    <div class="spinner"></div>
+    <p>Running ML analysis...</p>
+  </div>
+
+  <div id="results">
+    <div class="verdict-banner" id="verdictBanner">
+      <div class="verdict-icon" id="verdictIcon"></div>
+      <div>
+        <div class="verdict-title" id="verdictTitle"></div>
+        <div class="verdict-sub" id="verdictSub"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="scores-block">
+        <div class="section-title">Confidence Scores</div>
+        <div class="score-row">
+          <div class="score-label">Overall Risk</div>
+          <div class="score-bar-wrap"><div class="score-bar" id="barOverall"></div></div>
+          <div class="score-pct" id="pctOverall">0%</div>
+        </div>
+        <div class="score-row">
+          <div class="score-label">ML Model</div>
+          <div class="score-bar-wrap"><div class="score-bar bar-ml" id="barML"></div></div>
+          <div class="score-pct" id="pctML">0%</div>
+        </div>
+        <div class="score-row">
+          <div class="score-label">Rule-based</div>
+          <div class="score-bar-wrap"><div class="score-bar bar-feature" id="barFeature"></div></div>
+          <div class="score-pct" id="pctFeature">0%</div>
+        </div>
+      </div>
+
+      <div class="section-title">Analysis Summary</div>
+      <div class="reason-box" id="reasonBox"></div>
+
+      <div class="section-title">Detected Signals</div>
+      <div class="signals-grid" id="signalsGrid"></div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  PhishGuard · Hybrid Supervised Machine Learning System for Phishing Detection
+</footer>
+
+<script>
+  const PHISHING_SAMPLE = `From: security-alert@paypa1-verify.xyz
+Subject: URGENT: Your PayPal account has been limited!
+
+Dear Customer,
+
+We have detected UNUSUAL ACTIVITY on your PayPal account. Your account has been temporarily LIMITED until you verify your information.
+
+Please click the link below IMMEDIATELY to restore your account access:
+http://paypa1-secure.xyz/verify-now?token=abc123
+
+Failure to verify your account within 24 HOURS will result in PERMANENT suspension.
+
+You will need to provide:
+- Your full name and date of birth
+- Password and security questions
+- Credit card number and CVV
+- Social Security Number
+
+CLICK HERE TO VERIFY NOW: http://paypa1-secure.xyz/verify-now
+
+PayPal Security Team`;
+
+  const SAFE_SAMPLE = `From: orders@amazon.com
+Subject: Your Amazon order has shipped
+
+Hi there,
+
+Great news! Your order #112-3456789-0123456 has shipped and is on its way.
+
+Items ordered:
+- USB-C Cable (2-pack) - $12.99
+- Wireless Laptop Stand - $34.99
+
+Order total: $47.98
+Shipping: FREE with Prime
+
+Estimated delivery: Thursday, November 7
+
+You can track your package using the link on your orders page at amazon.com/orders.
+
+Thank you for shopping with Amazon!
+
+Best regards,
+Amazon Customer Service`;
+
+  function loadSample(type) {
+    document.getElementById('emailInput').value =
+      type === 'phishing' ? PHISHING_SAMPLE : SAFE_SAMPLE;
+  }
+
+  async function analyze() {
+    const emailText = document.getElementById('emailInput').value.trim();
+    if (!emailText) return alert('Please paste an email to analyze.');
+
+    const btn = document.getElementById('analyzeBtn');
+    const loading = document.getElementById('loading');
+    const results = document.getElementById('results');
+
+    btn.disabled = true;
+    btn.textContent = 'Analyzing...';
+    loading.style.display = 'block';
+    results.style.display = 'none';
+
+    try {
+      const res = await fetch('/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ emailText }),
+      });
+      const data = await res.json();
+      if (data.error) return alert('Error: ' + data.error);
+      showResults(data);
+    } catch (err) {
+      alert('Request failed. Is the server running?');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Analyze Email →';
+      loading.style.display = 'none';
+    }
+  }
+
+  function showResults(data) {
+    const isPhishing = data.verdict === 'PHISHING';
+    const results = document.getElementById('results');
+
+    const banner = document.getElementById('verdictBanner');
+    banner.className = 'verdict-banner ' + (isPhishing ? 'phishing' : 'safe');
+
+    document.getElementById('verdictIcon').textContent = isPhishing ? '⚠️' : '✅';
+
+    const title = document.getElementById('verdictTitle');
+    title.textContent = isPhishing ? 'Phishing Detected' : 'Email Looks Safe';
+    title.className = 'verdict-title ' + (isPhishing ? 'phishing' : 'safe');
+
+    document.getElementById('verdictSub').textContent =
+      `${data.confidence}% confidence · ${isPhishing
+        ? 'Do not click any links in this email'
+        : 'No significant phishing signals detected'}`;
+
+    setBar('barOverall', 'pctOverall', data.finalScore,   isPhishing ? 'bar-danger' : 'bar-safe');
+    setBar('barML',      'pctML',      data.mlScore,      'bar-ml');
+    setBar('barFeature', 'pctFeature', data.featureScore, 'bar-feature');
+
+    document.getElementById('reasonBox').textContent =
+      data.reason || 'No analysis available.';
+
+    renderSignals(data.features);
+
+    results.style.display = 'block';
+    results.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function setBar(barId, pctId, score, colorClass) {
+    const pct = Math.round(score * 100);
+    const bar = document.getElementById(barId);
+    bar.className = 'score-bar ' + colorClass;
+    setTimeout(() => { bar.style.width = pct + '%'; }, 80);
+    document.getElementById(pctId).textContent = pct + '%';
+  }
+
+  function renderSignals(f) {
+    const signals = [
+      { label: 'Suspicious Domain/TLD', detected: f.suspiciousTldCount > 0 },
+      { label: 'IP-based URL',          detected: f.ipUrlCount > 0 },
+      { label: 'Link-Text Mismatch',    detected: f.mismatchCount > 0 },
+      { label: 'URL Shortener',         detected: f.shortUrlCount > 0 },
+      { label: 'Urgency Language',      detected: f.urgencyCount > 1 },
+      { label: 'Credential Request',    detected: f.credentialCount > 0 },
+      { label: 'Generic Greeting',      detected: f.hasGenericGreeting === 1 },
+      { label: 'Excessive Caps',        detected: f.capsWordCount > 3 },
+      { label: 'Multiple URLs',         detected: f.urlCount > 3 },
+    ];
+
+    document.getElementById('signalsGrid').innerHTML = signals.map(s => `
+      <span class="signal-tag ${s.detected ? 'tag-detected' : 'tag-clean'}">
+        ${s.detected ? '⚠' : '✓'} ${s.label}
+      </span>`).join('');
+  }
+</script>
+</body>
+</html>
